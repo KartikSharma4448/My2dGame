@@ -313,9 +313,31 @@ export default class Game {
     _step() {
         if (this._paused) return;
 
-        // Online Guest does NOT run local MatchSystem timers; it mirrors Host snapshots
+        // Online Guest does NOT run local MatchSystem timers; it mirrors Host snapshots at smooth 60 FPS
         if (this._onlineMode && this.p2p.role === 'guest') {
             this.p2p.sendInput(this._input);
+
+            // Lightweight local movement prediction for P2 (Guest) so controls feel instant
+            const p2 = this._enemy;
+            if (p2 && (p2.state === 'idle' || p2.state === 'walking')) {
+                const spd = p2.getWalkSpeed ? p2.getWalkSpeed() : 4.2;
+                if (this._input.isDown('moveLeft')) p2.x -= spd;
+                else if (this._input.isDown('moveRight')) p2.x += spd;
+            }
+
+            // Smooth 60 FPS interpolation toward Host snapshot targets & local animation advance
+            for (const f of [this._player, this._enemy]) {
+                if (!f) continue;
+                if (f._netTarget) {
+                    const blend = f === this._enemy ? 0.35 : 0.5;
+                    f.x += (f._netTarget.x - f.x) * blend;
+                    f.y += (f._netTarget.y - f.y) * blend;
+                }
+                if (f._animController) {
+                    f._animController.update(f.state, f.stateTimer, f.currentAttack);
+                }
+            }
+
             this._mechanics.update(this._player);
             this._mechanics.update(this._enemy);
             this._updateVisuals();
@@ -342,10 +364,7 @@ export default class Game {
         }
 
         if (this._onlineMode && this.p2p.role === 'host') {
-            this._netTick = (this._netTick || 0) + 1;
-            if (this._netTick % 2 === 0 || this._match.isSettled) {
-                this._sendRemoteSnapshot();
-            }
+            this._sendRemoteSnapshot();
         }
 
         if (!this._match.isSettled) this._debug?.telemetry.endStep();
@@ -384,18 +403,25 @@ export default class Game {
         if (!this._player || !this._enemy || !snap) return;
         const apply = (f, d) => {
             if (!d) return;
-            f.x = d.x;
-            f.y = d.y;
+            const firstOrFar = !f._netTarget || Math.hypot(d.x - f.x, d.y - f.y) > 90;
+            f._netTarget = { x: d.x, y: d.y };
+            if (firstOrFar) {
+                f.x = d.x;
+                f.y = d.y;
+            }
             f.facingRight = d.facingRight;
             f.health = d.health;
             f.currentAttack = d.attackName ? (f.attacks.find(a => a.name === d.attackName) || null) : null;
-            if (f.state !== d.state && d.state) {
+            const stateChanged = f.state !== d.state && d.state;
+            if (stateChanged) {
                 f.enterState(d.state);
             }
             f.stateTimer = d.stateTimer;
             if (f._animController && d.anim) {
-                f._animController.setAnimation(d.anim);
-                f._animController._frameIndex = d.frame ?? 0;
+                f._animController.setAnimation(d.anim, stateChanged);
+                if (stateChanged || Math.abs((f._animController._frameIndex ?? 0) - (d.frame ?? 0)) > 2) {
+                    f._animController._frameIndex = d.frame ?? 0;
+                }
             }
         };
         apply(this._player, snap.p1);

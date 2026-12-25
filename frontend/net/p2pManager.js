@@ -78,6 +78,11 @@ export default class P2PManager {
                     this._remotePressed.add(act);
                 }
             }
+            if (Array.isArray(data.pressed)) {
+                for (const act of data.pressed) {
+                    this._remotePressed.add(act);
+                }
+            }
             this._prevRemoteDown = { ...next };
             this._remoteDown = next;
         } else if (data.type === 'start' && this.role === 'guest') {
@@ -261,12 +266,16 @@ export default class P2PManager {
         if (!this.connected) return;
         const actions = ['moveLeft', 'moveRight', 'jump', 'lightPunch', 'heavyPunch', 'sweepKick', 'block'];
         const down = {};
-        for (const a of actions) down[a] = inputHandler.isDown(a);
+        const pressed = [];
+        for (const a of actions) {
+            down[a] = inputHandler.isDown(a);
+            if (inputHandler.justPressed(a)) pressed.push(a);
+        }
         const key = actions.map(a => (down[a] ? '1' : '0')).join('');
         this._sendTick++;
-        if (key !== this._lastSentKey || this._sendTick % 6 === 0) {
+        if (key !== this._lastSentKey || pressed.length > 0 || this._sendTick % 6 === 0) {
             this._lastSentKey = key;
-            this._send({ type: 'input', down });
+            this._send({ type: 'input', down, pressed });
         }
     }
 
