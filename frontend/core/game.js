@@ -210,9 +210,9 @@ export default class Game {
         this._paused = false;
         const isGuest = this._onlineMode && this.p2p.role === 'guest';
         const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        this._match.startMatch({ opening: !reducedMotion && !isGuest });
+        // Skip long opening in Online P2P so Host & Guest start Round 1 together
+        this._match.startMatch({ opening: !reducedMotion && !this._onlineMode });
         if (isGuest) {
-            this._match.phase = 'fighting';
             this._bus.emit('match:openingEnd');
         }
         this._loop.start();
@@ -312,6 +312,17 @@ export default class Game {
 
     _step() {
         if (this._paused) return;
+
+        // Online Guest does NOT run local MatchSystem timers; it mirrors Host snapshots
+        if (this._onlineMode && this.p2p.role === 'guest') {
+            this.p2p.sendInput(this._input);
+            this._mechanics.update(this._player);
+            this._mechanics.update(this._enemy);
+            this._updateVisuals();
+            this._input.update();
+            return;
+        }
+
         if (this._mechanics.consumeFreeze()) return;
 
         // Advance match timers (intro countdown, KO delay)
@@ -323,16 +334,6 @@ export default class Game {
             this._audio.playSFX('hit', { volume: 0.65, playbackRate: 0.8 });
         }
 
-        // Online Guest renders Host snapshots and sends its local inputs
-        if (this._onlineMode && this.p2p.role === 'guest') {
-            this.p2p.sendInput(this._input);
-            this._mechanics.update(this._player);
-            this._mechanics.update(this._enemy);
-            this._updateVisuals();
-            this._input.update();
-            return;
-        }
-
         // Frozen during intro and after a round settles
         if (this._match.isFighting || this._match.phase === 'koDelay') {
             this._updateFighters();
@@ -341,7 +342,10 @@ export default class Game {
         }
 
         if (this._onlineMode && this.p2p.role === 'host') {
-            this._sendRemoteSnapshot();
+            this._netTick = (this._netTick || 0) + 1;
+            if (this._netTick % 2 === 0 || this._match.isSettled) {
+                this._sendRemoteSnapshot();
+            }
         }
 
         if (!this._match.isSettled) this._debug?.telemetry.endStep();
