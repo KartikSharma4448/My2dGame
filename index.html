@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description"
+        content="Stickman Fighter, a fast-paced 1v1 stickman brawler with smart AI. Play on desktop or mobile." />
+    <title>Stickman Fighter</title>
+    <link rel="stylesheet" href="./style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <!-- Landscape-only guard -->
+    <div id="rotateOverlay">
+        <div style="font-size: 1.5em; margin-bottom: 16px;">Rotate your device</div>
+        <div style="font-size: 0.9em; opacity: 0.7;">This game requires landscape orientation.</div>
+    </div>
+
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+        <filter id="crtBend" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+            <feImage id="crtMap" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="curve"/>
+            <feDisplacementMap id="crtWarp" in="SourceGraphic" in2="curve" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+    </svg>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        <button id="skipOpening" class="hidden">Skip Intro</button>
+
+        <!-- In-game pause button -->
+        <button id="pauseButton" class="pause-button hidden" aria-label="Pause">❚❚</button>
+
+        <!--  Main Menu (Retuned Arcade Edition)  -->
+        <div id="menuScreen" class="screen retuned-menu">
+            <div class="menu-bg-glow"></div>
+            <div class="menu-heroes">
+                <img class="menu-hero-back" src="./assets/avatars/devil_jin_pose.png" alt="Devil Jin" />
+            </div>
+            <div class="menu-left">
+                <div class="menu-badge">🔥 7 FIGHTERS • 3 ARENAS • SPECIAL POWERS</div>
+                <h1 class="menu-title">StickMan<span>Fighter</span></h1>
+                <nav class="btn-group menu-nav" aria-label="Main menu">
+                    <button id="startButton" class="menu-btn-main">🏆 Arcade Mode</button>
+                    <script>
+                        // The menu can be visible before the module graph has loaded.
+                        document.getElementById('startButton').onclick = function () {
+                            this.dataset.pending = 'true';
+                            this.textContent = 'Loading…';
+                            this.disabled = true;
+                        };
+                    </script>
+                    <button id="vsModeButton" class="menu-btn-sub">⚔ Quick VS</button>
+                    <button id="multiplayerButton" class="menu-btn-sub menu-btn-mp">👥 Multiplayer <span class="soon-pill">SOON</span></button>
+                    <button id="settingsButton" class="menu-btn-sub">⚙ Settings</button>
+                    <button id="instructionsButton" class="menu-btn-sub">ℹ About &amp; Controls</button>
+                </nav>
+                <div id="menuToast" class="menu-toast hidden"></div>
+            </div>
+        </div>
+
+        <!--  Tekken-Style Character & Arena Selection  -->
+        <div id="characterSelectScreen" class="screen hidden tekken-select">
+            <div class="tk-spotlight"></div>
+            <div id="arcadeStageBanner" class="tk-stage-banner">STAGE 1 • VS VOLT</div>
+
+            <div class="tk-stage">
+                <!-- Left: Player 1 Showcase -->
+                <div class="tk-hero tk-p1">
+                    <img id="p1ShowcaseImg" class="tk-hero-img" src="./assets/avatars/sheru_bhai_pose.png" alt="P1" />
+                    <div class="tk-info">
+                        <div class="tk-name" id="p1CharName">SHERU BHAI</div>
+                        <div class="tk-rank" id="p1CharRank">Money Boss</div>
+                        <div class="tk-stat"><span class="tk-tag">Fighting Style</span><span id="p1CharStyle">Paisa Power</span></div>
+                        <div class="tk-stat"><span class="tk-tag">Special</span><span id="p1CharSpecial">Money Rain</span></div>
+                        <div class="tk-stat"><span class="tk-tag">Health</span><span id="p1CharHp">115 HP</span></div>
+                    </div>
+                </div>
+
+                <!-- Right: CPU Showcase -->
+                <div class="tk-hero tk-p2">
+                    <img id="p2ShowcaseImg" class="tk-hero-img flipped" src="./assets/avatars/enemy_pose.png" alt="CPU" />
+                    <div class="tk-info tk-info-right">
+                        <div class="tk-name" id="p2CharName">CINDER</div>
+                        <div class="tk-rank" id="p2CharRank">Rushdown</div>
+                        <div class="tk-stat"><span class="tk-tag">Fighting Style</span><span id="p2CharStyle">Crimson Fury</span></div>
+                        <div class="tk-stat"><span class="tk-tag">Health</span><span id="p2CharHp">100 HP</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center-Bottom Roster Strip -->
+            <div class="tk-bottom">
+                <div class="tk-slot-switch">
+                    <button type="button" id="pickSlotP1" class="tk-slot-btn active">Selecting: P1</button>
+                    <button type="button" id="pickSlotP2" class="tk-slot-btn">Selecting: CPU</button>
+                </div>
+                <div id="tkRosterGrid" class="tk-roster-grid"></div>
+                <div class="tk-footer-bar">
+                    <button id="charSelectBackButton" class="tk-btn-back">Back</button>
+                    <div class="arena-pills" id="arenaPills">
+                        <button type="button" class="arena-pill" data-arena="neon-arena">Neon Arena</button>
+                        <button type="button" class="arena-pill" data-arena="dusk">Dusk Rooftop</button>
+                        <button type="button" class="arena-pill" data-arena="cyber-dojo">Cyber Dojo</button>
+                    </div>
+                    <button id="fightStartButton" class="fight-btn">FIGHT!</button>
+                </div>
+            </div>
+        </div>
+
+        <!--  Settings  -->
+        <div id="settingsScreen" class="screen hidden">
+            <header class="settings-header">
+                <h2>Settings</h2>
+                <button id="settingsBackButton">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+                    Back
+                </button>
+            </header>
+            <form id="settingsForm" class="settings-form" onsubmit="return false;">
+              <fieldset>
+                <legend>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
+                    Audio
+                </legend>
+                <label for="masterVolumeRange">Master Volume</label>
+                <output for="masterVolumeRange"></output>
+                <input type="range" id="masterVolumeRange" min="0" max="1" step="0.01">
+
+                <label for="musicVolumeRange">Music Volume</label>
+                <output for="musicVolumeRange"></output>
+                <input type="range" id="musicVolumeRange" min="0" max="1" step="0.01">
+
+                <label for="sfxVolumeRange">Sound Effects</label>
+                <output for="sfxVolumeRange"></output>
+                <input type="range" id="sfxVolumeRange" min="0" max="1" step="0.01">
+
+                <label for="muteToggle">Mute All Audio</label>
+                <input type="checkbox" id="muteToggle" role="switch">
+              </fieldset>
+
+              <fieldset>
+                <legend>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v13H3zM8 21h8m-4-4v4M6 10h6M9 7v6m6-2h2m0-3h2"/></svg>
+                    Game &amp; Display
+                </legend>
+                <label for="touchToggle">Mobile Controls</label>
+                <select id="touchToggle">
+                    <option value="auto">Auto-detect</option>
+                    <option value="on">Always On</option>
+                    <option value="off">Always Off</option>
+                </select>
+
+                <label for="difficultySelect">Difficulty</label>
+                <select id="difficultySelect">
+                    <option value="easy">Easy</option>
+                    <option value="normal" selected>Normal</option>
+                    <option value="hard">Hard</option>
+                </select>
+                <label for="arenaSelect">Arena Stage</label>
+                <select id="arenaSelect">
+                    <option value="neon-arena">Neon Arena</option>
+                    <option value="dusk">Dusk Rooftop</option>
+                    <option value="cyber-dojo">Cyber Dojo</option>
+                </select>
+                <label for="playerSelect">Player Fighter</label>
+                <select id="playerSelect">
+                    <option value="kartik">Kartik Sharma (GOD TIER)</option>
+                    <option value="devil_jin">Devil Jin (Devil Gene)</option>
+                    <option value="jin2">Jin Kazama (Arcade)</option>
+                    <option value="sheru_bhai">Sheru Bhai (Money Boss)</option>
+                    <option value="shadow_volt">Shadow Volt (Poser)</option>
+                    <option value="player">Volt (Balanced)</option>
+                    <option value="enemy">Cinder (Rushdown)</option>
+                </select>
+                <label for="enemySelect">Opponent Fighter</label>
+                <select id="enemySelect">
+                    <option value="enemy">Cinder (Rushdown)</option>
+                    <option value="kartik">Kartik Sharma (GOD TIER)</option>
+                    <option value="devil_jin">Devil Jin (Devil Gene)</option>
+                    <option value="jin2">Jin Kazama (Arcade)</option>
+                    <option value="sheru_bhai">Sheru Bhai (Money Boss)</option>
+                    <option value="shadow_volt">Shadow Volt (Poser)</option>
+                    <option value="player">Volt (Balanced)</option>
+                </select>
+                <label for="parallaxSelect">Stage Parallax</label>
+                <select id="parallaxSelect" aria-describedby="parallaxStatus">
+                    <option value="off">Off</option>
+                    <option value="pointer">Mouse pointer</option>
+                    <option value="tilt">Phone tilt</option>
+                </select>
+                <label for="crtToggle">CRT Screen</label>
+                <input type="checkbox" id="crtToggle" role="switch">
+                <span id="parallaxStatus" role="status"></span>
+              </fieldset>
+            </form>
+        </div>
+
+        <!--  Instructions / About  -->
+        <div id="instructionsScreen" class="screen hidden">
+            <header class="settings-header">
+                <h2>About</h2>
+                <button id="scrollToggle">Pause Scroll</button>
+                <button id="instructionsBackButton">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+                    Back
+                </button>
+            </header>
+            <div id="aboutRoll" tabindex="0" role="region" aria-label="Game guide and credits">
+              <article class="about-copy">
+                <h3>Stickman Fighter</h3>
+                <p>Two fighters. One arena. Win two rounds to take the match.</p>
+                <h4>How to play</h4>
+                <p>Close the distance with quick punches. When your rival misses, step in with a heavy punch or a low sweep.</p>
+                <p>Choose Easy, Normal or Hard in Settings. On Hard, the enemy reacts faster and leaves less time to counter.</p>
+                <h4>Controls</h4>
+            <table class="controls-table">
+                <tr>
+                    <th>Action</th>
+                    <th>Key</th>
+                </tr>
+                <tr>
+                    <td>Move Left</td>
+                    <td><kbd>←</kbd> <kbd>A</kbd></td>
+                </tr>
+                <tr>
+                    <td>Move Right</td>
+                    <td><kbd>→</kbd> <kbd>D</kbd></td>
+                </tr>
+                <tr>
+                    <td>Jump</td>
+                    <td><kbd>↑</kbd> <kbd>W</kbd></td>
+                </tr>
+                <tr>
+                    <td>Light Punch</td>
+                    <td><kbd>J</kbd></td>
+                </tr>
+                <tr>
+                    <td>Air Punch</td>
+                    <td><kbd>J</kbd> in the air</td>
+                </tr>
+                <tr>
+                    <td>Heavy Punch</td>
+                    <td><kbd>U</kbd></td>
+                </tr>
+                <tr>
+                    <td>Sweep Kick</td>
+                    <td><kbd>I</kbd></td>
+                </tr>
+                <tr>
+                    <td>Block</td>
+                    <td><kbd>K</kbd> (hold)</td>
+                </tr>
+                <tr>
+                    <td>Pause</td>
+                    <td><kbd>Esc</kbd></td>
+                </tr>
+            </table>
+
+                <p>Playing on a phone? Turn it sideways and use the on-screen controls.</p>
+                <h4>Ring tips</h4>
+                <p>Blocking cuts damage by 85%, but a blocked hit can still knock you out. Step back to make your opponent miss.</p>
+                <p>Watch for the pause after a heavy swing. That’s your opening.</p>
+                <h4>Created by</h4>
+                <strong>Kartik Sharma</strong>
+                <p>Copyright © 2026 Kartik Sharma. Built with JavaScript, HTML5 Canvas, and Web Audio.</p>
+              </article>
+            </div>
+        </div>
+
+        <!--  Pause Overlay  -->
+        <div id="pauseOverlay" class="screen hidden">
+            <h2>Paused</h2>
+            <nav class="btn-group" aria-label="Pause menu">
+                <button id="resumeButton">Resume</button>
+                <button id="pauseSettingsButton">Settings</button>
+                <button id="quitButton">Quit to Menu</button>
+            </nav>
+        </div>
+
+        <!--  Game Over Overlay  -->
+        <div id="gameOverOverlay" class="screen hidden game-over-screen">
+            <div id="unlockBanner" class="unlock-banner hidden"></div>
+            <nav class="btn-group" aria-label="Round results">
+                <button id="rematchButton">Next Round</button>
+                <button id="quitToMenuButton">Quit to Menu</button>
+            </nav>
+        </div>
+
+        <!--  Mobile Controls  -->
+        <div id="mobileControls" class="hidden" aria-label="Mobile controls">
+            <button id="btnLeft" class="touch-button touch-left" aria-label="Move left">◀</button>
+            <button id="btnRight" class="touch-button touch-right" aria-label="Move right">▶</button>
+            <button id="btnJump" class="touch-button touch-jump" aria-label="Jump">▲</button>
+            <button id="btnAttack" class="touch-button touch-attack" aria-label="Light Punch">J</button>
+            <button id="btnHeavy" class="touch-button touch-heavy" aria-label="Heavy Punch">U</button>
+            <button id="btnSweep" class="touch-button touch-sweep" aria-label="Sweep Kick">I</button>
+            <button id="btnBlock" class="touch-button touch-block" aria-label="Block">K</button>
+        </div>
+    </div>
+
+    <div id="crtGlass" aria-hidden="true"></div>
+    <script type="module" src="main.js"></script>
+</body>
+
+</html>
