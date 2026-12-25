@@ -3,7 +3,10 @@
 
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="description"
         content="Stickman Fighter, a fast-paced 1v1 stickman brawler with smart AI. Play on desktop or mobile." />
     <title>Stickman Fighter</title>
@@ -32,6 +35,7 @@
 
         <!-- In-game pause button -->
         <button id="pauseButton" class="pause-button hidden" aria-label="Pause">❚❚</button>
+        <button id="fullscreenButton" class="fullscreen-btn" aria-label="Toggle Fullscreen" title="Full Screen">⛶</button>
 
         <!--  Main Menu (Retuned Arcade Edition)  -->
         <div id="menuScreen" class="screen retuned-menu">

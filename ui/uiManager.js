@@ -46,6 +46,7 @@ export default class UIManager {
         this._gameOverOverlay = document.getElementById('gameOverOverlay');
         this._mobileControls = document.getElementById('mobileControls');
         this._pauseButton = document.getElementById('pauseButton');
+        this._fullscreenButton = document.getElementById('fullscreenButton');
 
         //  Menu buttons 
         this._startButton = document.getElementById('startButton');
@@ -191,6 +192,7 @@ export default class UIManager {
     }
 
     _launchSelectedMatch() {
+        this._enterFullscreenOnMobile();
         this._hideAllScreens();
         this._hide(this._unlockBanner);
         if (this._gameMode === 'online' && this._p2p?.role === 'host') {
@@ -201,6 +203,32 @@ export default class UIManager {
             });
         }
         this._bus.emit('ui:startGame');
+    }
+
+    _isFullscreen() {
+        return !!(document.fullscreenElement || document.webkitFullscreenElement);
+    }
+
+    _toggleFullscreen() {
+        const el = document.documentElement;
+        if (!this._isFullscreen()) {
+            const req = el.requestFullscreen || el.webkitRequestFullscreen;
+            if (req) {
+                Promise.resolve(req.call(el)).then(() => {
+                    screen.orientation?.lock?.('landscape').catch(() => {});
+                }).catch(() => {});
+            }
+        } else {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (exit) exit.call(document).catch?.(() => {});
+        }
+    }
+
+    _enterFullscreenOnMobile() {
+        const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+        if (isTouch && !this._isFullscreen()) {
+            this._toggleFullscreen();
+        }
     }
 
     _renderCharSelect() {
@@ -325,6 +353,7 @@ export default class UIManager {
         });
 
         //  Main menu 
+        this._fullscreenButton?.addEventListener('click', () => this._toggleFullscreen());
         this._startButton.addEventListener('click', () => this._requestStart('arcade'));
         this._vsModeButton?.addEventListener('click', () => this._requestStart('vs'));
         this._multiplayerButton?.addEventListener('click', () => this._requestStart('2p'));
