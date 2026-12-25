@@ -35,6 +35,8 @@ export default class P2PManager {
         this._prevRemoteDown = {};
         this._pingTimer = null;
         this._connectTimeout = null;
+        this._lastSentKey = '';
+        this._sendTick = 0;
     }
 
     getRemoteInputAdapter() {
@@ -187,7 +189,13 @@ export default class P2PManager {
         const actions = ['moveLeft', 'moveRight', 'jump', 'lightPunch', 'heavyPunch', 'sweepKick', 'block'];
         const down = {};
         for (const a of actions) down[a] = inputHandler.isDown(a);
-        this.conn.send({ type: 'input', down });
+        const key = actions.map(a => (down[a] ? '1' : '0')).join('');
+        this._sendTick++;
+        // Send immediately on any state change, or every 6 frames as heartbeat
+        if (key !== this._lastSentKey || this._sendTick % 6 === 0) {
+            this._lastSentKey = key;
+            this.conn.send({ type: 'input', down });
+        }
     }
 
     sendState(snapshot) {

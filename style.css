@@ -1452,3 +1452,34 @@ button:active {
     width: 100vw;
     height: 100dvh;
 }
+
+/* Mobile Landscape Compact Polish (phones ~360-430px tall) */
+@media (max-height: 500px) {
+    .tekken-select {
+        padding: 6px 12px 8px;
+    }
+    .tk-stage {
+        padding: 0 14px;
+    }
+    .tk-hero-img {
+        height: clamp(105px, 38vh, 170px);
+    }
+    .tk-name {
+        font-size: 20px;
+    }
+    .tk-tile {
+        width: 44px;
+        height: 46px;
+    }
+    .tk-stage-banner {
+        font-size: 11px;
+        padding: 2px 12px;
+    }
+    .p2p-lobby {
+        padding: 10px 16px;
+    }
+    .p2p-card {
+        padding: 10px;
+        gap: 8px;
+    }
+}
