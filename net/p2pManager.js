@@ -26,6 +26,9 @@ export default class P2PManager {
         this.onStartMatch = null;
         this.onDisconnected = null;
         this.onStateSnapshot = null;
+        this.onHitEvent = null;
+        this.onPick = null;
+        this.onRematch = null;
 
         this._remoteDown = {};
         this._remotePressed = new Set();
@@ -147,6 +150,12 @@ export default class P2PManager {
                 this.onStartMatch?.(data);
             } else if (data.type === 'state' && this.role === 'guest') {
                 this.onStateSnapshot?.(data);
+            } else if (data.type === 'hit' && this.role === 'guest') {
+                this.onHitEvent?.(data);
+            } else if (data.type === 'pick' && this.role === 'host') {
+                this.onPick?.(data.charId);
+            } else if (data.type === 'rematch') {
+                this.onRematch?.();
             }
         });
         conn.on('close', () => {
@@ -159,6 +168,18 @@ export default class P2PManager {
 
     sendStartMatch(payload) {
         if (this.conn?.open) this.conn.send({ type: 'start', ...payload });
+    }
+
+    sendPick(charId) {
+        if (this.conn?.open) this.conn.send({ type: 'pick', charId });
+    }
+
+    sendHit(hitPayload) {
+        if (this.conn?.open) this.conn.send({ type: 'hit', ...hitPayload });
+    }
+
+    sendRematch() {
+        if (this.conn?.open) this.conn.send({ type: 'rematch' });
     }
 
     sendInput(inputHandler) {

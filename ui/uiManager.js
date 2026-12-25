@@ -254,7 +254,11 @@ export default class UIManager {
                 const st = this._progression.getCurrentStage();
                 this._arcadeStageBanner.textContent = `ARCADE ${st.title} (ALL UNLOCKED)`;
             } else if (this._gameMode === '2p') {
-                this._arcadeStageBanner.textContent = '2P MULTIPLAYER • P1: WASD+F/G/R/S  |  P2: ARROWS+J/U/I/K';
+                this._arcadeStageBanner.textContent = '2P LOCAL • P1: WASD+F/G/R/S  |  P2: ARROWS+J/U/I/K';
+            } else if (this._gameMode === 'online') {
+                this._arcadeStageBanner.textContent = this._p2p?.role === 'guest'
+                    ? 'ONLINE P2P (YOU ARE P2) • PICK YOUR FIGHTER!'
+                    : 'ONLINE P2P (YOU ARE P1 HOST) • PICK FIGHTER & START!';
             } else {
                 this._arcadeStageBanner.textContent = `QUICK VS • ALL 7 FIGHTERS UNLOCKED`;
             }
@@ -277,9 +281,22 @@ export default class UIManager {
         setEl('p2CharStyle', p2.style);
         setEl('p2CharHp', p2.hp);
 
-        if (this._pickSlotP2) {
-            this._pickSlotP2.style.display = this._gameMode === 'arcade' ? 'none' : 'inline-block';
-            this._pickSlotP2.textContent = this._gameMode === '2p' ? 'Selecting: P2' : 'Selecting: CPU';
+        if (this._pickSlotP1 && this._pickSlotP2) {
+            if (this._gameMode === 'online') {
+                this._activePickSlot = this._p2p?.role === 'guest' ? 'p2' : 'p1';
+                this._pickSlotP1.style.display = this._p2p?.role === 'host' ? 'inline-block' : 'none';
+                this._pickSlotP2.style.display = this._p2p?.role === 'guest' ? 'inline-block' : 'none';
+                this._pickSlotP2.textContent = 'Selecting: P2 (YOU)';
+            } else {
+                this._pickSlotP1.style.display = 'inline-block';
+                this._pickSlotP2.style.display = this._gameMode === 'arcade' ? 'none' : 'inline-block';
+                this._pickSlotP2.textContent = this._gameMode === '2p' ? 'Selecting: P2' : 'Selecting: CPU';
+            }
+        }
+        if (this._fightStartButton) {
+            const waitingGuest = this._gameMode === 'online' && this._p2p?.role === 'guest';
+            this._fightStartButton.disabled = waitingGuest;
+            this._fightStartButton.textContent = waitingGuest ? 'WAITING HOST...' : 'FIGHT!';
         }
         this._pickSlotP1?.classList.toggle('active', this._activePickSlot === 'p1');
         this._pickSlotP2?.classList.toggle('active', this._activePickSlot === 'p2');
@@ -304,7 +321,12 @@ export default class UIManager {
                 tile.addEventListener('click', () => {
                     if (!canSelect) return;
                     if (this._activePickSlot === 'p1') this._settingsStore.update({ playerChar: c.id });
-                    else this._settingsStore.update({ enemyChar: c.id });
+                    else {
+                        this._settingsStore.update({ enemyChar: c.id });
+                        if (this._gameMode === 'online' && this._p2p?.role === 'guest') {
+                            this._p2p.sendPick(c.id);
+                        }
+                    }
                     this._renderCharSelect();
                 });
                 this._tkRosterGrid.appendChild(tile);
@@ -372,7 +394,17 @@ export default class UIManager {
         this._p2pCreateBtn?.addEventListener('click', async () => {
             if (!this._p2p) return;
             this._p2p.onConnected = () => {
-                setTimeout(() => this._requestStart('online'), 500);
+                setTimeout(() => this._requestStart('online'), 400);
+            };
+            this._p2p.onPick = charId => {
+                this._settingsStore.update({ enemyChar: charId });
+                if (this._isVisible(this._charSelectScreen)) this._renderCharSelect();
+            };
+            this._p2p.onRematch = () => {
+                this.hideGameOverOverlay();
+                this._bus.emit('ui:rematch');
+                this._updateHUDVisibility();
+                this._updateMobileControlsVisibility();
             };
             try {
                 const code = await this._p2p.hostRoom(msg => {
@@ -393,14 +425,21 @@ export default class UIManager {
             const code = this._p2pJoinInput?.value || '';
             if (!code.trim()) return;
             this._p2p.onConnected = () => {
-                if (this._p2pStatusText) this._p2pStatusText.textContent = 'Connected! Waiting for Host to pick fighters...';
+                setTimeout(() => this._requestStart('online'), 400);
             };
             this._p2p.onStartMatch = ({ playerChar, enemyChar, arena }) => {
                 this._gameMode = 'online';
                 this._bus.emit('ui:setMode', 'online');
                 this._settingsStore.update({ playerChar, enemyChar, arena });
+                this._enterFullscreenOnMobile();
                 this._hideAllScreens();
                 this._bus.emit('ui:startGame');
+            };
+            this._p2p.onRematch = () => {
+                this.hideGameOverOverlay();
+                this._bus.emit('ui:rematch');
+                this._updateHUDVisibility();
+                this._updateMobileControlsVisibility();
             };
             try {
                 await this._p2p.joinRoom(code, msg => {
@@ -518,7 +557,10 @@ export default class UIManager {
         this._rematchButton?.addEventListener('click', () => {
             this.hideGameOverOverlay();
             this._hide(this._unlockBanner);
-            if (this._gameMode === 'arcade' && this._pendingNextStage) {
+            if (this._gameMode === 'online') {
+                this._p2p?.sendRematch();
+                this._bus.emit('ui:rematch');
+            } else if (this._gameMode === 'arcade' && this._pendingNextStage) {
                 this._pendingNextStage = false;
                 const stage = this._progression.getCurrentStage();
                 this._settingsStore.update({ enemyChar: stage.enemyId });

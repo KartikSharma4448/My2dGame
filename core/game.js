@@ -119,6 +119,21 @@ export default class Game {
         // Difficulty & fighter selection react to settings changes
         this._bus.on('ui:setMode', mode => this.setGameMode(mode));
         this.p2p.onStateSnapshot = snap => this._applyRemoteSnapshot(snap);
+        this.p2p.onHitEvent = ev => this._applyRemoteHit(ev);
+        this._bus.on('combat:hit', hit => {
+            if (this._onlineMode && this.p2p.role === 'host') {
+                this.p2p.sendHit({
+                    attackerIsP1: hit.attacker === this._player,
+                    targetIsP1: hit.target === this._player,
+                    damage: hit.damage,
+                    blocked: hit.blocked,
+                    big: hit.big,
+                    ko: hit.ko,
+                    x: hit.x,
+                    y: hit.y,
+                });
+            }
+        });
         this._settingsStore.onChange(s => {
             this.setDifficulty(s.difficulty);
             if (s.playerChar !== this._activePlayerChar || s.enemyChar !== this._activeEnemyChar) {
@@ -344,6 +359,8 @@ export default class Game {
             stateTimer: f.stateTimer,
             health: f.health,
             attackName: f.currentAttack?.name ?? null,
+            anim: f._animController?.current ?? 'idle',
+            frame: f._animController?._frameIndex ?? 0,
         });
         this.p2p.sendState({
             p1: pack(this._player),
@@ -354,6 +371,7 @@ export default class Game {
                 playerWins: this._match.playerWins,
                 enemyWins: this._match.enemyWins,
                 introMs: this._match.introMs,
+                introFrames: this._match._introFrames ?? 0,
             },
         });
     }
@@ -366,16 +384,13 @@ export default class Game {
             f.y = d.y;
             f.facingRight = d.facingRight;
             f.health = d.health;
-            if (d.attackName) {
-                f.currentAttack = f.attacks.find(a => a.name === d.attackName) || null;
-            } else {
-                f.currentAttack = null;
-            }
-            if (f.state !== d.state) {
-                f.state = d.state;
-            }
+            f.currentAttack = d.attackName ? (f.attacks.find(a => a.name === d.attackName) || null) : null;
+            f.state = d.state;
             f.stateTimer = d.stateTimer;
-            f._animController?.update(f.state, f.stateTimer, f.currentAttack);
+            if (f._animController && d.anim) {
+                f._animController.setAnimation(d.anim);
+                f._animController._frameIndex = d.frame ?? 0;
+            }
         };
         apply(this._player, snap.p1);
         apply(this._enemy, snap.p2);
@@ -386,6 +401,7 @@ export default class Game {
             this._match.round = snap.match.round;
             this._match.playerWins = snap.match.playerWins;
             this._match.enemyWins = snap.match.enemyWins;
+            this._match._introFrames = snap.match.introFrames ?? 0;
             if (wasOpening && !this._match.isOpening) {
                 this._bus.emit('match:openingEnd');
             }
@@ -396,6 +412,22 @@ export default class Game {
                 });
             }
         }
+    }
+
+    _applyRemoteHit(ev) {
+        if (!this._player || !this._enemy || !ev) return;
+        const hit = {
+            attacker: ev.attackerIsP1 ? this._player : this._enemy,
+            target: ev.targetIsP1 ? this._player : this._enemy,
+            damage: ev.damage,
+            blocked: ev.blocked,
+            big: ev.big,
+            ko: ev.ko,
+            x: ev.x,
+            y: ev.y,
+        };
+        this._mechanics.onHit(hit);
+        this._onCombatHit(hit);
     }
 
     _updateFighters() {
