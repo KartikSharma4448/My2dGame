@@ -385,7 +385,9 @@ export default class Game {
             f.facingRight = d.facingRight;
             f.health = d.health;
             f.currentAttack = d.attackName ? (f.attacks.find(a => a.name === d.attackName) || null) : null;
-            f.state = d.state;
+            if (f.state !== d.state && d.state) {
+                f.enterState(d.state);
+            }
             f.stateTimer = d.stateTimer;
             if (f._animController && d.anim) {
                 f._animController.setAnimation(d.anim);
