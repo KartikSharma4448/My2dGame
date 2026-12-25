@@ -1,1 +1,24 @@
+# Project & Scratch
 TRACKER.md
+*.tmp
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Dependencies & Build
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+.env
+.env.*
