@@ -5,20 +5,27 @@ import { KEY_TO_ACTION } from './keyBindings.js';
  * Mobile/touch code injects actions via setVirtualDown/Up.
  */
 export default class InputHandler {
-    constructor() {
+    constructor(keyMap = KEY_TO_ACTION) {
         /** @type {Record<string, boolean>} */
         this._down = {};
         this._pressed = new Set();
+        this._keyMap = keyMap;
 
         window.addEventListener('keydown', e => {
-            const action = KEY_TO_ACTION[e.code];
+            const action = this._keyMap[e.code];
             if (action) this.setVirtualDown(action);
         });
 
         window.addEventListener('keyup', e => {
-            const action = KEY_TO_ACTION[e.code];
+            const action = this._keyMap[e.code];
             if (action) this._down[action] = false;
         });
+    }
+
+    setKeyMap(keyMap) {
+        this._keyMap = keyMap;
+        this._down = {};
+        this._pressed.clear();
     }
 
     //  Query

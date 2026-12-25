@@ -14,6 +14,8 @@ import HUD from '../render/hud.js';
 import Overlays from '../render/overlays.js';
 import Opening from '../render/opening.js';
 import FloatingText from '../render/floatingText.js';
+import InputHandler from '../input/inputHandler.js';
+import { KEY_TO_ACTION, P1_KEY_TO_ACTION, P2_KEY_TO_ACTION } from '../input/keyBindings.js';
 
 /**
  * Game — orchestration facade.
@@ -43,6 +45,8 @@ export default class Game {
         this._bus = bus;
         this._audio = audio;
         this._input = input;
+        this._p2Input = new InputHandler(P2_KEY_TO_ACTION);
+        this._twoPlayer = false;
         this._settingsStore = settingsStore;
         this._debug = debug;
         this._hud = new HUD();
@@ -109,6 +113,7 @@ export default class Game {
         this._setupFighters(this._activePlayerChar, this._activeEnemyChar);
 
         // Difficulty & fighter selection react to settings changes
+        this._bus.on('ui:setMode', mode => this.setTwoPlayer(mode === '2p'));
         this._settingsStore.onChange(s => {
             this.setDifficulty(s.difficulty);
             if (s.playerChar !== this._activePlayerChar || s.enemyChar !== this._activeEnemyChar) {
@@ -220,12 +225,24 @@ export default class Game {
 
     //  Difficulty (reactive to settings changes)
 
+    setTwoPlayer(enabled) {
+        this._twoPlayer = !!enabled;
+        this._input.setKeyMap(this._twoPlayer ? P1_KEY_TO_ACTION : KEY_TO_ACTION);
+        this._p2Input.setKeyMap(P2_KEY_TO_ACTION);
+        if (this._twoPlayer) {
+            this._enemy?.setStatMultipliers({});
+        } else {
+            const stats = this._enemyConfig?.ai?.[this._difficulty]?.stats ?? {};
+            this._enemy?.setStatMultipliers(stats);
+        }
+    }
+
     setDifficulty(val) {
         if (this._difficulty === val) return;
         this._difficulty = val;
         this._enemyAI?.setDifficulty(val);
-        // Enemy stats scale with difficulty; the player is never touched.
-        const stats = this._enemyConfig.ai?.[val]?.stats ?? {};
+        // Enemy stats scale with difficulty in 1P; 2P is always fair 1v1.
+        const stats = this._twoPlayer ? {} : (this._enemyConfig.ai?.[val]?.stats ?? {});
         this._enemy?.setStatMultipliers(stats);
     }
 
@@ -285,17 +302,23 @@ export default class Game {
 
         if (!this._match.isSettled) this._debug?.telemetry.endStep();
         this._input.update();
+        this._p2Input.update();
     }
 
     _updateFighters() {
-        // Player reads physical keyboard + virtual touch via InputHandler
+        // Player 1 reads physical keyboard + virtual touch via InputHandler
         this._mechanics.update(this._player);
         this._player.update(this._input);
 
-        // AI writes to its own VirtualInput, then fighter reads it
-        this._enemyAI.update();
-        this._mechanics.update(this._enemy);
-        this._enemy.update(this._enemyAI.getInput());
+        if (this._twoPlayer) {
+            this._mechanics.update(this._enemy);
+            this._enemy.update(this._p2Input);
+        } else {
+            // AI writes to its own VirtualInput, then fighter reads it
+            this._enemyAI.update();
+            this._mechanics.update(this._enemy);
+            this._enemy.update(this._enemyAI.getInput());
+        }
 
         // Collect + resolve hitboxes (emits combat:hit events)
         for (const fighter of [this._player, this._enemy]) {

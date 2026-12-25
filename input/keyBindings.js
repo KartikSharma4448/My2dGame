@@ -1,26 +1,43 @@
 /**
  * keyBindings — single source of truth mapping physical keys to semantic actions.
- *
- * Action names are what every system uses (Fighter, mobile controls, debug).
- * Change a key here and it applies everywhere; add a key and it's usable
- * everywhere.
  */
 export const KEY_TO_ACTION = Object.freeze({
     // Movement
-    ArrowLeft: 'moveLeft',
-    KeyA:      'moveLeft',
+    ArrowLeft:  'moveLeft',
+    KeyA:       'moveLeft',
     ArrowRight: 'moveRight',
-    KeyD:      'moveRight',
-    ArrowUp:   'jump',
-    KeyW:      'jump',
+    KeyD:       'moveRight',
+    ArrowUp:    'jump',
+    KeyW:       'jump',
 
     // Attacks
-    KeyJ:      'lightPunch',
-    KeyU:      'heavyPunch',
-    KeyI:      'sweepKick',
+    KeyJ:       'lightPunch',
+    KeyU:       'heavyPunch',
+    KeyI:       'sweepKick',
 
     // Defense
-    KeyK:      'block',
+    KeyK:       'block',
+});
+
+// 2P Local Mode: split keyboard bindings (no key overlap!)
+export const P1_KEY_TO_ACTION = Object.freeze({
+    KeyA: 'moveLeft',
+    KeyD: 'moveRight',
+    KeyW: 'jump',
+    KeyF: 'lightPunch',
+    KeyG: 'heavyPunch',
+    KeyR: 'sweepKick',
+    KeyS: 'block',
+});
+
+export const P2_KEY_TO_ACTION = Object.freeze({
+    ArrowLeft:  'moveLeft',
+    ArrowRight: 'moveRight',
+    ArrowUp:    'jump',
+    KeyJ:       'lightPunch',
+    KeyU:       'heavyPunch',
+    KeyI:       'sweepKick',
+    KeyK:       'block',
 });
 
 /** All action names, derived so it can't drift from the map above. */

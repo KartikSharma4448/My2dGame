@@ -148,6 +148,7 @@ export default class UIManager {
 
     _requestStart(mode = 'arcade') {
         this._gameMode = mode;
+        this._bus.emit('ui:setMode', mode);
         this._userInteracted = true;
         this._audio.resumeContext();
         this._audio.stopMusic();
@@ -206,6 +207,8 @@ export default class UIManager {
             if (this._gameMode === 'arcade') {
                 const st = this._progression.getCurrentStage();
                 this._arcadeStageBanner.textContent = `ARCADE ${st.title} (ALL UNLOCKED)`;
+            } else if (this._gameMode === '2p') {
+                this._arcadeStageBanner.textContent = '2P MULTIPLAYER • P1: WASD+F/G/R/S  |  P2: ARROWS+J/U/I/K';
             } else {
                 this._arcadeStageBanner.textContent = `QUICK VS • ALL 7 FIGHTERS UNLOCKED`;
             }
@@ -230,6 +233,7 @@ export default class UIManager {
 
         if (this._pickSlotP2) {
             this._pickSlotP2.style.display = this._gameMode === 'arcade' ? 'none' : 'inline-block';
+            this._pickSlotP2.textContent = this._gameMode === '2p' ? 'Selecting: P2' : 'Selecting: CPU';
         }
         this._pickSlotP1?.classList.toggle('active', this._activePickSlot === 'p1');
         this._pickSlotP2?.classList.toggle('active', this._activePickSlot === 'p2');
@@ -249,7 +253,7 @@ export default class UIManager {
                     <img src="./assets/avatars/${tileImg}" alt="${c.name}" />
                     ${!unlocked ? `<span class="tk-lock-overlay">🔒<span>LVL ${lvl}</span></span>` : ''}
                     ${c.id === p1Id ? '<span class="tk-badge p1">P1</span>' : ''}
-                    ${c.id === p2Id ? '<span class="tk-badge p2">CPU</span>' : ''}
+                    ${c.id === p2Id ? `<span class="tk-badge p2">${this._gameMode === '2p' ? 'P2' : 'CPU'}</span>` : ''}
                 `;
                 tile.addEventListener('click', () => {
                     if (!canSelect) return;
@@ -305,13 +309,7 @@ export default class UIManager {
         //  Main menu 
         this._startButton.addEventListener('click', () => this._requestStart('arcade'));
         this._vsModeButton?.addEventListener('click', () => this._requestStart('vs'));
-        this._multiplayerButton?.addEventListener('click', () => {
-            if (!this._menuToast) return;
-            this._menuToast.textContent = '🌐 Online Multiplayer Coming Soon!';
-            this._show(this._menuToast);
-            clearTimeout(this._toastTimer);
-            this._toastTimer = setTimeout(() => this._hide(this._menuToast), 2400);
-        });
+        this._multiplayerButton?.addEventListener('click', () => this._requestStart('2p'));
         this._skipOpening.addEventListener('click', () => this._bus.emit('ui:skipOpening'));
 
         this._settingsButton?.addEventListener('click', () => {
