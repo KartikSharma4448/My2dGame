@@ -16,6 +16,7 @@ import Opening from '../render/opening.js';
 import FloatingText from '../render/floatingText.js';
 import InputHandler from '../input/inputHandler.js';
 import { KEY_TO_ACTION, P1_KEY_TO_ACTION, P2_KEY_TO_ACTION } from '../input/keyBindings.js';
+import P2PManager from '../net/p2pManager.js';
 
 /**
  * Game — orchestration facade.
@@ -46,7 +47,10 @@ export default class Game {
         this._audio = audio;
         this._input = input;
         this._p2Input = new InputHandler(P2_KEY_TO_ACTION);
+        this.p2p = new P2PManager();
+        this._remoteInput = this.p2p.getRemoteInputAdapter();
         this._twoPlayer = false;
+        this._onlineMode = false;
         this._settingsStore = settingsStore;
         this._debug = debug;
         this._hud = new HUD();
@@ -113,7 +117,8 @@ export default class Game {
         this._setupFighters(this._activePlayerChar, this._activeEnemyChar);
 
         // Difficulty & fighter selection react to settings changes
-        this._bus.on('ui:setMode', mode => this.setTwoPlayer(mode === '2p'));
+        this._bus.on('ui:setMode', mode => this.setGameMode(mode));
+        this.p2p.onStateSnapshot = snap => this._applyRemoteSnapshot(snap);
         this._settingsStore.onChange(s => {
             this.setDifficulty(s.difficulty);
             if (s.playerChar !== this._activePlayerChar || s.enemyChar !== this._activeEnemyChar) {
@@ -225,16 +230,21 @@ export default class Game {
 
     //  Difficulty (reactive to settings changes)
 
-    setTwoPlayer(enabled) {
-        this._twoPlayer = !!enabled;
+    setGameMode(mode) {
+        this._twoPlayer = mode === '2p';
+        this._onlineMode = mode === 'online';
         this._input.setKeyMap(this._twoPlayer ? P1_KEY_TO_ACTION : KEY_TO_ACTION);
         this._p2Input.setKeyMap(P2_KEY_TO_ACTION);
-        if (this._twoPlayer) {
+        if (this._twoPlayer || this._onlineMode) {
             this._enemy?.setStatMultipliers({});
         } else {
             const stats = this._enemyConfig?.ai?.[this._difficulty]?.stats ?? {};
             this._enemy?.setStatMultipliers(stats);
         }
+    }
+
+    setTwoPlayer(enabled) {
+        this.setGameMode(enabled ? '2p' : '1p');
     }
 
     setDifficulty(val) {
@@ -293,6 +303,14 @@ export default class Game {
             this._audio.playSFX('hit', { volume: 0.65, playbackRate: 0.8 });
         }
 
+        // Online Guest renders Host snapshots and sends its local inputs
+        if (this._onlineMode && this.p2p.role === 'guest') {
+            this.p2p.sendInput(this._input);
+            this._updateVisuals();
+            this._input.update();
+            return;
+        }
+
         // Frozen during intro and after a round settles
         if (this._match.isFighting || this._match.phase === 'koDelay') {
             this._updateFighters();
@@ -300,9 +318,73 @@ export default class Game {
             this._detectKO();
         }
 
+        if (this._onlineMode && this.p2p.role === 'host') {
+            this._sendRemoteSnapshot();
+        }
+
         if (!this._match.isSettled) this._debug?.telemetry.endStep();
         this._input.update();
         this._p2Input.update();
+        this._remoteInput.update();
+    }
+
+    _sendRemoteSnapshot() {
+        const pack = f => ({
+            x: Math.round(f.x),
+            y: Math.round(f.y),
+            facingRight: f.facingRight,
+            state: f.state,
+            stateTimer: f.stateTimer,
+            health: f.health,
+            attackName: f.currentAttack?.name ?? null,
+        });
+        this.p2p.sendState({
+            p1: pack(this._player),
+            p2: pack(this._enemy),
+            match: {
+                phase: this._match.phase,
+                round: this._match.round,
+                playerWins: this._match.playerWins,
+                enemyWins: this._match.enemyWins,
+                introMs: this._match.introMs,
+            },
+        });
+    }
+
+    _applyRemoteSnapshot(snap) {
+        if (!this._player || !this._enemy || !snap) return;
+        const apply = (f, d) => {
+            if (!d) return;
+            f.x = d.x;
+            f.y = d.y;
+            f.facingRight = d.facingRight;
+            f.health = d.health;
+            if (d.attackName) {
+                f.currentAttack = f.attacks.find(a => a.name === d.attackName) || null;
+            } else {
+                f.currentAttack = null;
+            }
+            if (f.state !== d.state) {
+                f.state = d.state;
+            }
+            f.stateTimer = d.stateTimer;
+            f._animController?.update(f.state, f.stateTimer, f.currentAttack);
+        };
+        apply(this._player, snap.p1);
+        apply(this._enemy, snap.p2);
+        if (snap.match) {
+            const wasSettled = this._match.isSettled;
+            this._match.phase = snap.match.phase;
+            this._match.round = snap.match.round;
+            this._match.playerWins = snap.match.playerWins;
+            this._match.enemyWins = snap.match.enemyWins;
+            if (!wasSettled && this._match.isSettled) {
+                this._bus.emit('game:roundEnd', {
+                    matchOver: this._match.isMatchOver,
+                    playerWon: this._match.playerWins > this._match.enemyWins,
+                });
+            }
+        }
     }
 
     _updateFighters() {
@@ -310,7 +392,10 @@ export default class Game {
         this._mechanics.update(this._player);
         this._player.update(this._input);
 
-        if (this._twoPlayer) {
+        if (this._onlineMode && this.p2p.role === 'host') {
+            this._mechanics.update(this._enemy);
+            this._enemy.update(this._remoteInput);
+        } else if (this._twoPlayer) {
             this._mechanics.update(this._enemy);
             this._enemy.update(this._p2Input);
         } else {

@@ -52,7 +52,7 @@ function boot() {
     bus.on('ui:quitToMenu', () => game.stopGame());
     bus.on('ui:rematch', () => game.rematch());
 
-    new UIManager({ bus, audio, settingsStore });
+    new UIManager({ bus, audio, settingsStore, p2p: game.p2p });
     renderer.stageMotion = new StageMotion(settingsStore, bus);
     renderer.arenaId = settingsStore.arena;
     settingsStore.onChange(s => { renderer.arenaId = s.arena; });

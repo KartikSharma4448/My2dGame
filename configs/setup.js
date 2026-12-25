@@ -9,7 +9,7 @@ export const SETUP = {
 };
 
 export function resolveSlot(slot) {
-    const character = getCharacter(slot.character);
+    const character = getCharacter(slot.character) || getCharacter('devil_jin') || getCharacter('player');
     if (!character) throw new Error(`Unknown character: ${slot.character}`);
     const x = slot.x ?? CONFIG.canvasWidth - slot.rightInset - character.physics.width;
     if (!Number.isFinite(x)) throw new Error(`Invalid spawn for ${slot.character}`);

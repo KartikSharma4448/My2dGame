@@ -23,12 +23,13 @@ export default class UIManager {
      *   settingsStore: import('./settingsStore.js').default,
      * }} deps
      */
-    constructor({ bus, audio, settingsStore }) {
+    constructor({ bus, audio, settingsStore, p2p = null }) {
         this._bus = bus;
         this._audio = audio;
         this._settingsStore = settingsStore;
+        this._p2p = p2p;
         this._progression = new ProgressionStore();
-        this._gameMode = 'arcade'; // 'arcade' | 'vs'
+        this._gameMode = 'arcade'; // 'arcade' | 'vs' | '2p' | 'online'
 
         //  Screen elements 
         this._menuScreen = document.getElementById('menuScreen');
@@ -49,7 +50,17 @@ export default class UIManager {
         //  Menu buttons 
         this._startButton = document.getElementById('startButton');
         this._vsModeButton = document.getElementById('vsModeButton');
+        this._onlineP2PButton = document.getElementById('onlineP2PButton');
         this._multiplayerButton = document.getElementById('multiplayerButton');
+        this._p2pLobbyScreen = document.getElementById('p2pLobbyScreen');
+        this._p2pBackButton = document.getElementById('p2pBackButton');
+        this._p2pCreateBtn = document.getElementById('p2pCreateBtn');
+        this._p2pCodeBox = document.getElementById('p2pCodeBox');
+        this._p2pRoomCodeText = document.getElementById('p2pRoomCodeText');
+        this._p2pCopyBtn = document.getElementById('p2pCopyBtn');
+        this._p2pJoinInput = document.getElementById('p2pJoinInput');
+        this._p2pJoinBtn = document.getElementById('p2pJoinBtn');
+        this._p2pStatusText = document.getElementById('p2pStatusText');
         this._menuToast = document.getElementById('menuToast');
         this._arcadeStageBanner = document.getElementById('arcadeStageBanner');
         this._unlockBanner = document.getElementById('unlockBanner');
@@ -182,6 +193,13 @@ export default class UIManager {
     _launchSelectedMatch() {
         this._hideAllScreens();
         this._hide(this._unlockBanner);
+        if (this._gameMode === 'online' && this._p2p?.role === 'host') {
+            this._p2p.sendStartMatch({
+                playerChar: this._settingsStore.playerChar,
+                enemyChar: this._settingsStore.enemyChar,
+                arena: this._settingsStore.arena,
+            });
+        }
         this._bus.emit('ui:startGame');
     }
 
@@ -310,6 +328,57 @@ export default class UIManager {
         this._startButton.addEventListener('click', () => this._requestStart('arcade'));
         this._vsModeButton?.addEventListener('click', () => this._requestStart('vs'));
         this._multiplayerButton?.addEventListener('click', () => this._requestStart('2p'));
+        this._onlineP2PButton?.addEventListener('click', () => {
+            this._userInteracted = true;
+            this._audio.resumeContext();
+            this._hideAllScreens();
+            this._show(this._p2pLobbyScreen);
+        });
+        this._p2pBackButton?.addEventListener('click', () => {
+            this._p2p?.disconnect();
+            this._hide(this._p2pCodeBox);
+            this._hideAllScreens();
+            this._show(this._menuScreen);
+        });
+        this._p2pCreateBtn?.addEventListener('click', async () => {
+            if (!this._p2p) return;
+            this._p2p.onConnected = () => {
+                setTimeout(() => this._requestStart('online'), 500);
+            };
+            try {
+                const code = await this._p2p.hostRoom(msg => {
+                    if (this._p2pStatusText) this._p2pStatusText.textContent = msg;
+                });
+                if (this._p2pRoomCodeText) this._p2pRoomCodeText.textContent = code;
+                this._show(this._p2pCodeBox);
+            } catch { /* status already shown */ }
+        });
+        this._p2pCopyBtn?.addEventListener('click', () => {
+            const code = this._p2pRoomCodeText?.textContent || '';
+            navigator.clipboard?.writeText(code).catch(() => {});
+            if (this._p2pCopyBtn) this._p2pCopyBtn.textContent = 'Copied!';
+            setTimeout(() => { if (this._p2pCopyBtn) this._p2pCopyBtn.textContent = 'Copy'; }, 1200);
+        });
+        this._p2pJoinBtn?.addEventListener('click', async () => {
+            if (!this._p2p) return;
+            const code = this._p2pJoinInput?.value || '';
+            if (!code.trim()) return;
+            this._p2p.onConnected = () => {
+                if (this._p2pStatusText) this._p2pStatusText.textContent = 'Connected! Waiting for Host to pick fighters...';
+            };
+            this._p2p.onStartMatch = ({ playerChar, enemyChar, arena }) => {
+                this._gameMode = 'online';
+                this._bus.emit('ui:setMode', 'online');
+                this._settingsStore.update({ playerChar, enemyChar, arena });
+                this._hideAllScreens();
+                this._bus.emit('ui:startGame');
+            };
+            try {
+                await this._p2p.joinRoom(code, msg => {
+                    if (this._p2pStatusText) this._p2pStatusText.textContent = msg;
+                });
+            } catch { /* status already shown */ }
+        });
         this._skipOpening.addEventListener('click', () => this._bus.emit('ui:skipOpening'));
 
         this._settingsButton?.addEventListener('click', () => {
@@ -536,6 +605,7 @@ export default class UIManager {
     _hideAllScreens() {
         [
             this._menuScreen,
+            this._p2pLobbyScreen,
             this._charSelectScreen,
             this._settingsScreen,
             this._instructionsScreen,
@@ -547,10 +617,11 @@ export default class UIManager {
     _updateHUDVisibility() {
         // HUD visibility is now driven by game events; this shows/hides the pause button
         const menuVisible = this._menuScreen && !this._menuScreen.classList.contains('hidden');
+        const p2pVisible = this._p2pLobbyScreen && !this._p2pLobbyScreen.classList.contains('hidden');
         const charSelectVisible = this._charSelectScreen && !this._charSelectScreen.classList.contains('hidden');
         const settingsVisible = this._settingsScreen && !this._settingsScreen.classList.contains('hidden');
         const instructionsVisible = this._instructionsScreen && !this._instructionsScreen.classList.contains('hidden');
-        const inOverlay = menuVisible || charSelectVisible || settingsVisible || instructionsVisible || this._isVisible(this._skipOpening);
+        const inOverlay = menuVisible || p2pVisible || charSelectVisible || settingsVisible || instructionsVisible || this._isVisible(this._skipOpening);
 
         if (inOverlay || this._isVisible(this._gameOverOverlay) || this._isVisible(this._pauseOverlay)) {
             this._hide(this._pauseButton);
@@ -566,6 +637,7 @@ export default class UIManager {
         const canShow = wantShow
             && !this._isVisible(this._skipOpening)
             && !this._isVisible(this._menuScreen)
+            && !this._isVisible(this._p2pLobbyScreen)
             && !this._isVisible(this._charSelectScreen)
             && !this._isVisible(this._settingsScreen)
             && !this._isVisible(this._instructionsScreen)

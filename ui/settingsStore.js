@@ -79,7 +79,10 @@ export default class SettingsStore {
     _read() {
         try {
             const raw = this._storage?.getItem(this._key);
-            return raw ? JSON.parse(raw) : {};
+            const parsed = raw ? JSON.parse(raw) : {};
+            if (parsed.playerChar === 'omkar') parsed.playerChar = 'devil_jin';
+            if (parsed.enemyChar === 'omkar') parsed.enemyChar = 'enemy';
+            return parsed;
         } catch {
             return {};
         }
