@@ -180,7 +180,7 @@ export default class Game {
     //  Public game state API
 
     startGame() {
-        if (this._running) return;
+        if (this._running && !this._match.isSettled) return;
         this._running = true;
         this._paused = false;
         const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
