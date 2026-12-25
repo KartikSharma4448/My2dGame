@@ -1,10 +1,18 @@
 /**
  * P2PManager — WebRTC Peer-to-Peer Multiplayer via PeerJS (zero backend needed).
- *
- * Host (P1) runs authoritative Game simulation, receives Guest (P2) inputs,
- * and broadcasts fighter + match snapshots to Guest.
- * Guest (P2) sends its keyboard/touch inputs to Host and renders received snapshots.
  */
+const PEER_CONFIG = {
+    debug: 1,
+    config: {
+        iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' },
+            { urls: 'stun:stun.cloudflare.com:3478' },
+        ],
+    },
+};
+
 export default class P2PManager {
     constructor() {
         this.peer = null;
@@ -19,10 +27,11 @@ export default class P2PManager {
         this.onDisconnected = null;
         this.onStateSnapshot = null;
 
-        // Remote input buffer used on Host for P2
         this._remoteDown = {};
         this._remotePressed = new Set();
         this._prevRemoteDown = {};
+        this._pingTimer = null;
+        this._connectTimeout = null;
     }
 
     getRemoteInputAdapter() {
@@ -55,17 +64,20 @@ export default class P2PManager {
 
         await this._ensurePeerJS();
         return new Promise((resolve, reject) => {
-            this.peer = new window.Peer(`stickman-${code}`);
+            this.peer = new window.Peer(`stickman-${code}`, PEER_CONFIG);
             this.peer.on('open', () => {
-                onStatus?.(`Room Ready: ${this.roomCode} — Share with friend!`);
+                onStatus?.(`Room Ready: ${this.roomCode} — Keep this tab open & share code!`);
                 resolve(this.roomCode);
             });
             this.peer.on('connection', conn => {
                 this.conn = conn;
                 this._bindConn(conn);
             });
+            this.peer.on('disconnected', () => {
+                if (!this.peer?.destroyed) this.peer?.reconnect();
+            });
             this.peer.on('error', err => {
-                onStatus?.(`Error: ${err.type || err.message}`);
+                onStatus?.(`Host error: ${err.type || err.message}`);
                 reject(err);
             });
         });
@@ -75,21 +87,35 @@ export default class P2PManager {
         this.disconnect();
         this.role = 'guest';
         this.onStatus = onStatus;
-        const clean = rawCode.trim().toUpperCase().replace(/^SF-/, '');
-        this.roomCode = `SF-${clean}`;
+        const digits = rawCode.replace(/\D/g, '').slice(0, 4);
+        if (digits.length < 4) {
+            onStatus?.('Enter the 4-digit room code (e.g. 4821)');
+            throw new Error('Invalid code');
+        }
+        this.roomCode = `SF-${digits}`;
         onStatus?.(`Connecting to ${this.roomCode}...`);
 
         await this._ensurePeerJS();
         return new Promise((resolve, reject) => {
-            this.peer = new window.Peer();
+            this.peer = new window.Peer(PEER_CONFIG);
             this.peer.on('open', () => {
-                const conn = this.peer.connect(`stickman-${clean}`, { reliable: false });
+                const conn = this.peer.connect(`stickman-${digits}`, { reliable: true });
                 this.conn = conn;
                 this._bindConn(conn);
+                clearTimeout(this._connectTimeout);
+                this._connectTimeout = setTimeout(() => {
+                    if (!this.connected) {
+                        onStatus?.(`Timeout: Ask Host to keep ${this.roomCode} open & retry!`);
+                    }
+                }, 10000);
                 resolve();
             });
             this.peer.on('error', err => {
-                onStatus?.(`Connect failed: ${err.type || err.message}`);
+                clearTimeout(this._connectTimeout);
+                const msg = err.type === 'peer-unavailable'
+                    ? `Room ${this.roomCode} not found! Ask friend to Create Room first.`
+                    : `Connect failed: ${err.type || err.message}`;
+                onStatus?.(msg);
                 reject(err);
             });
         });
@@ -97,12 +123,17 @@ export default class P2PManager {
 
     _bindConn(conn) {
         conn.on('open', () => {
+            clearTimeout(this._connectTimeout);
             this.connected = true;
             this.onStatus?.(`Connected! (${this.roomCode})`);
             this.onConnected?.(this.role);
+            clearInterval(this._pingTimer);
+            this._pingTimer = setInterval(() => {
+                if (this.conn?.open) this.conn.send({ type: 'ping' });
+            }, 4000);
         });
         conn.on('data', data => {
-            if (!data || typeof data !== 'object') return;
+            if (!data || typeof data !== 'object' || data.type === 'ping') return;
             if (data.type === 'input' && this.role === 'host') {
                 const next = data.down || {};
                 for (const act of Object.keys(next)) {
@@ -119,6 +150,7 @@ export default class P2PManager {
             }
         });
         conn.on('close', () => {
+            clearInterval(this._pingTimer);
             this.connected = false;
             this.onStatus?.('Friend disconnected.');
             this.onDisconnected?.();
@@ -142,6 +174,8 @@ export default class P2PManager {
     }
 
     disconnect() {
+        clearInterval(this._pingTimer);
+        clearTimeout(this._connectTimeout);
         this.connected = false;
         this.role = null;
         this._remoteDown = {};
