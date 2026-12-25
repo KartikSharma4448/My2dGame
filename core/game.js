@@ -193,8 +193,13 @@ export default class Game {
         if (this._running && !this._match.isSettled) return;
         this._running = true;
         this._paused = false;
+        const isGuest = this._onlineMode && this.p2p.role === 'guest';
         const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        this._match.startMatch({ opening: !reducedMotion });
+        this._match.startMatch({ opening: !reducedMotion && !isGuest });
+        if (isGuest) {
+            this._match.phase = 'fighting';
+            this._bus.emit('match:openingEnd');
+        }
         this._loop.start();
         this._bus.emit('game:started');
     }
@@ -306,6 +311,8 @@ export default class Game {
         // Online Guest renders Host snapshots and sends its local inputs
         if (this._onlineMode && this.p2p.role === 'guest') {
             this.p2p.sendInput(this._input);
+            this._mechanics.update(this._player);
+            this._mechanics.update(this._enemy);
             this._updateVisuals();
             this._input.update();
             return;
@@ -373,11 +380,15 @@ export default class Game {
         apply(this._player, snap.p1);
         apply(this._enemy, snap.p2);
         if (snap.match) {
+            const wasOpening = this._match.isOpening;
             const wasSettled = this._match.isSettled;
-            this._match.phase = snap.match.phase;
+            this._match.phase = snap.match.phase === 'opening' ? 'intro' : snap.match.phase;
             this._match.round = snap.match.round;
             this._match.playerWins = snap.match.playerWins;
             this._match.enemyWins = snap.match.enemyWins;
+            if (wasOpening && !this._match.isOpening) {
+                this._bus.emit('match:openingEnd');
+            }
             if (!wasSettled && this._match.isSettled) {
                 this._bus.emit('game:roundEnd', {
                     matchOver: this._match.isMatchOver,
