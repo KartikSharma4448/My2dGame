@@ -1,53 +1,61 @@
 # StickMan Fighter — Arcade Edition
 
-A fast-paced 2D HTML5 Canvas fighting game featuring **7 playable fighters**, custom special powers, Tekken-style character selection, 3 dynamic arenas, smart AI, and mobile touch controls.
+A 60 FPS 2D HTML5 Canvas fighting game with **7 playable fighters**, custom special powers, Tekken-style character selection, **WebSocket Online Multiplayer**, 2P Local mode, 3 arenas, and mobile touch + fullscreen support.
 
 **Created & Copyright © 2026 Kartik Sharma**
 
 ---
 
-## Playable Fighters
+## Project Structure
 
-| Fighter | Tier / Style | HP | Special Power |
-|---|---|---|---|
-| **Kartik Sharma** | God Tier • God Lion | 150 | **God Lion Laser** (560px full-screen beam + sky lightning) |
-| **Devil Jin** | Devil Gene • Hellfire | 115 | **Devil Laser** (560px plasma beam + lightning strikes) |
-| **Sheru Bhai** | Money Boss • Paisa Power | 115 | **Money Rain** (`💵` + `🪙` burst & `❤️ → 💵` Health Bar) |
-| **Jin Kazama** | Master • Lightning | 105 | **Lightning Strike** & Golden Slash Kick |
-| **Cinder** | Rival • Crimson Fury | 100 | Fast Rushdown Combos |
-| **Volt** | Fighter • Balanced | 100 | Cyan Rush & Precision Strikes |
-| **Shadow Volt** | Starter • Poser Style | 95 | Ultra-Fast Slap & YEET Dropkick |
+```text
+Game2D/
+├── backend/               # Node.js Express + WebSocket (ws) multiplayer server
+│   ├── package.json
+│   └── server.js
+├── frontend/              # HTML5 Canvas 60 FPS game client
+│   ├── ai/                # CPU opponent AI
+│   ├── assets/            # Sprites, avatars, audio SFX & BGM
+│   ├── configs/           # Fighters, arenas, mechanics, setup
+│   ├── core/              # GameLoop (60Hz), EventBus, StateMachine
+│   ├── entities/          # Fighter & Hitbox physics
+│   ├── input/             # Keyboard (1P/2P) & mobile touch
+│   ├── mechanics/         # Devil Laser, Lightning, Money Rain, Combo Popup
+│   ├── net/               # WebSocket + PeerJS fallback multiplayer client
+│   ├── render/            # Canvas renderer, HUD, CRT, overlays
+│   ├── systems/           # Combat & Match systems
+│   ├── ui/                # Tekken-style Character Select, Lobby, Settings
+│   ├── index.html
+│   ├── main.js
+│   └── style.css
+├── package.json
+└── render.yaml            # 1-click Render Web Service blueprint
+```
 
-## Game Modes & Arenas
+---
 
-- **🏆 Arcade Mode**: Fight through the 6-stage ladder up to the God Boss!
-- **⚔ Quick VS**: Pick any fighter and opponent for an instant 1v1 match.
-- **👥 Multiplayer**: Coming Soon.
-- **3 Arenas**: **Neon Arena**, **Dusk Rooftop**, and **Cyber Dojo** (with optional mouse/phone-tilt parallax & CRT screen mode).
+## Deploy on Render.com (Recommended for Fast Online Multiplayer)
 
-## Controls
+1. Push this repo to GitHub.
+2. On [Render.com](https://render.com), click **New → Web Service** and connect your GitHub repo.
+3. Render auto-detects `render.yaml` (or use):
+   - **Build Command**: `npm install --prefix backend`
+   - **Start Command**: `node backend/server.js`
+   - **Health Check Path**: `/health`
+4. Click **Deploy** — both the game frontend and the fast WebSocket multiplayer server run on the same URL!
 
-| Action | Keyboard |
-|---|---|
-| Move | `A` / `D` or `←` / `→` |
-| Jump | `W` or `↑` |
-| Light Punch / Air Attack | `J` |
-| Heavy Punch / Beam Special | `U` |
-| Sweep Kick | `I` |
-| Block | Hold `K` |
-| Pause / Resume | `Esc` |
-
-Mobile landscape touch controls are built in and auto-detected (or toggled in **Settings → Mobile Controls**).
+---
 
 ## Run Locally
 
-From the project folder, start any static HTTP server:
-
 ```sh
-python -m http.server 8081
+npm install --prefix backend
+npm start
 ```
 
-Open **http://localhost:8081** in your browser.
+Open **http://localhost:3000** in your browser.
+
+---
 
 ## License
 
